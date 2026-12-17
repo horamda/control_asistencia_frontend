@@ -14,7 +14,6 @@ class AttendanceHomeActionPresenter {
     required bool locatingGps,
     required bool isBusy,
     bool canCreateLegajoEventos = false,
-    bool canValidateCarga = false,
   }) {
     final syncEnabled = !(pendingQueue.syncing || submitting);
     final gpsEnabled = !(isBusy || locatingGps);
@@ -137,6 +136,18 @@ class AttendanceHomeActionPresenter {
       ],
       quickActions: [
         AttendanceHomeActionSpec(
+          intent: AttendanceHomeActionIntent.openMisTareas,
+          label: 'Mis tareas',
+          icon: Icons.task_alt,
+          enabled: historyEnabled,
+        ),
+        AttendanceHomeActionSpec(
+          intent: AttendanceHomeActionIntent.openMarksHistory,
+          label: 'Historial de fichadas',
+          icon: Icons.punch_clock_rounded,
+          enabled: historyEnabled,
+        ),
+        AttendanceHomeActionSpec(
           intent: AttendanceHomeActionIntent.openAttendanceHistory,
           label: 'Asistencias',
           icon: Icons.calendar_month_rounded,
@@ -196,13 +207,6 @@ class AttendanceHomeActionPresenter {
           icon: Icons.inventory_2_rounded,
           enabled: historyEnabled,
         ),
-        if (canValidateCarga)
-          AttendanceHomeActionSpec(
-            intent: AttendanceHomeActionIntent.openCargas,
-            label: 'Validación de carga',
-            icon: Icons.local_shipping_rounded,
-            enabled: historyEnabled,
-          ),
         AttendanceHomeActionSpec(
           intent: AttendanceHomeActionIntent.openLegajo,
           label: 'Legajo',
@@ -302,6 +306,7 @@ class AttendanceHomeActionSpec {
 }
 
 enum AttendanceHomeActionIntent {
+  openMisTareas,
   openReintegros,
   openEpp,
   openCargas,

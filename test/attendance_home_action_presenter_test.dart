@@ -10,33 +10,35 @@ void main() {
   group('AttendanceHomeActionPresenter', () {
     const presenter = AttendanceHomeActionPresenter();
 
-    test('accesos alfabeticos y carga solo con acceso habilitado', () {
-      for (final allowed in [false, true]) {
-        final data = presenter.build(
-          viewData: _viewData(),
-          pendingQueue: const PendingQueueState(
-            snapshot: PendingClockSnapshot.empty(),
-          ),
-          submitting: false,
-          locatingGps: false,
-          isBusy: false,
-          canValidateCarga: allowed,
-        );
-        final index = data.quickActions.indexWhere(
-          (item) => item.intent == AttendanceHomeActionIntent.openCargas,
-        );
-        final labels = data.quickActions
-            .map((item) => item.label.toLowerCase())
-            .toList();
-        expect(labels, orderedEquals([...labels]..sort()));
-        if (!allowed) {
-          expect(index, -1);
-        } else {
-          expect(index, greaterThan(0));
-          expect(data.quickActions[index].label, 'Validación de carga');
-          expect(data.quickActions[index].enabled, isTrue);
-        }
-      }
+    test('Mis tareas permanece en Inicio sin asignaciones ni historial', () {
+      final data = presenter.build(
+        viewData: _viewData(),
+        pendingQueue: const PendingQueueState(
+          snapshot: PendingClockSnapshot.empty(),
+        ),
+        submitting: false,
+        locatingGps: false,
+        isBusy: false,
+      );
+      final index = data.quickActions.indexWhere(
+        (item) => item.intent == AttendanceHomeActionIntent.openMisTareas,
+      );
+      final history = data.quickActions.singleWhere(
+        (item) => item.intent == AttendanceHomeActionIntent.openMarksHistory,
+      );
+      expect(history.label, 'Historial de fichadas');
+      expect(history.enabled, isTrue);
+      final labels = data.quickActions
+          .map((item) => item.label.toLowerCase())
+          .toList();
+      expect(labels, orderedEquals([...labels]..sort()));
+      expect(index, greaterThan(0));
+      expect(data.quickActions[index].label, 'Mis tareas');
+      expect(data.quickActions[index].enabled, isTrue);
+      expect(
+        data.quickActions.any((item) => item.label == 'Validación de carga'),
+        isFalse,
+      );
     });
 
     test('prioriza bandeja cuando hay errores pendientes', () {

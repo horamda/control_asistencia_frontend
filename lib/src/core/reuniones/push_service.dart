@@ -12,6 +12,9 @@ import 'comunicados_navigation.dart';
 import 'reunion_reminders.dart';
 
 const pushTypes = {
+  'tarea_diaria',
+  'tareas_recordatorio',
+  'vacios_asignacion',
   'reunion_nueva',
   'reunion_cambio',
   'reunion_cancelada',

@@ -3,8 +3,12 @@ import 'package:flutter/foundation.dart';
 class NotificationsNavigation {
   static final route = ValueNotifier<String?>(null);
   static bool openRoute(String? value) {
+    if (value == '/tareas' || value == '/vacios') {
+      route.value = value;
+      return true;
+    }
     if (!RegExp(
-      r'^/(equipo/)?vacaciones/[1-9][0-9]*/?$',
+      r'^/((equipo/)?vacaciones|tareas|vacios)/[1-9][0-9]*/?$',
     ).hasMatch(value ?? '')) {
       return false;
     }

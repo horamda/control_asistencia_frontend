@@ -18,7 +18,7 @@ void main() {
 
       final telemetry = await buildLoginTelemetry();
 
-      expect(telemetry.appVersion, '1.20.4');
+      expect(telemetry.appVersion, '1.20.4+1');
     });
 
     test('devuelve null para platform y deviceModel en entorno de test (no Android/iOS)', () async {

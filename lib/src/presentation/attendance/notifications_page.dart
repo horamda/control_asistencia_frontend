@@ -34,6 +34,8 @@ class _NotificationRow extends StatelessWidget {
       'comunicados' => Icons.campaign_outlined,
       'reuniones' => Icons.groups_outlined,
       'vacaciones' => Icons.beach_access_outlined,
+      'tareas' => Icons.task_alt,
+      'vacios' => Icons.inventory_2_outlined,
       _ => Icons.notifications_outlined,
     };
     final date = DateFormatter.formatApiDateForDisplay(

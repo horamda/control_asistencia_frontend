@@ -151,10 +151,15 @@ class AttendanceHomeCoordinator {
     BuildContext context, {
     required MobileApiClient apiClient,
     required String token,
+    String? initialReportType,
   }) {
     return Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => SeguridadPage(apiClient: apiClient, token: token),
+        builder: (_) => SeguridadPage(
+          apiClient: apiClient,
+          token: token,
+          initialReportType: initialReportType,
+        ),
       ),
     );
   }

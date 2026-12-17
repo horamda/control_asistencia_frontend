@@ -23,6 +23,80 @@ class MobileApiClient {
 
   final String baseUrl;
 
+  Future<Map<String, dynamic>> getWork({
+    required String token,
+    required String module,
+    String path = '/config',
+    Map<String, String>? query,
+  }) async => _reunionesResponse(
+    await _safeGet(
+      _uri('/$module$path').replace(queryParameters: query),
+      headers: _headers(token: token),
+      actionLabel: 'consultar mis tareas',
+    ),
+  );
+
+  Future<Map<String, dynamic>> executeWork({
+    required String token,
+    required String module,
+    required int id,
+    required String action,
+    required Map<String, dynamic> body,
+    List<Uint8List> photos = const [],
+  }) async {
+    final uri = _uri('/$module/asignaciones/$id/$action');
+    if (photos.isEmpty) {
+      return _reunionesResponse(
+        await _safePost(
+          uri,
+          headers: _headers(token: token),
+          body: jsonEncode(body),
+          actionLabel: 'actualizar tarea',
+        ),
+      );
+    }
+    return _reunionesResponse(
+      await _sendMultipartWithAuthRecovery(
+        token: token,
+        actionLabel: 'enviar evidencia',
+        requestBuilder: (effectiveToken) async {
+          final request = http.MultipartRequest('POST', uri);
+          request.headers['Authorization'] = 'Bearer $effectiveToken';
+          request.fields.addAll(body.map((k, v) => MapEntry(k, '$v')));
+          for (var i = 0; i < photos.length; i++) {
+            request.files.add(
+              http.MultipartFile.fromBytes(
+                'fotos',
+                photos[i],
+                filename: 'foto_$i.jpg',
+              ),
+            );
+          }
+          return request;
+        },
+      ),
+    );
+  }
+
+  Future<Uint8List> getWorkPhoto({
+    required String token,
+    required String module,
+    required int id,
+  }) async {
+    final response = await _safeGet(
+      _uri('/$module/fotos/$id'),
+      headers: _headers(token: token),
+      actionLabel: 'consultar evidencia',
+    );
+    if (response.statusCode != 200) {
+      throw ApiException(
+        message: 'No se pudo cargar la fotografía.',
+        statusCode: response.statusCode,
+      );
+    }
+    return response.bodyBytes;
+  }
+
   Future<Map<String, dynamic>> getVacationWorkflow({
     required String token,
     String path = '/semanas',
@@ -881,13 +955,27 @@ class MobileApiClient {
     return EmployeeStatsResponse.fromJson(_decodeObject(response.body));
   }
 
+  Future<void> reportDeviceStatus(String token, Map<String, dynamic> data) async {
+    final response = await _safePost(
+      _uri('/me/dispositivo'),
+      headers: _headers(token: token),
+      body: jsonEncode(data),
+      actionLabel: 'informar estado del dispositivo',
+      allowAuthRecovery: false,
+    );
+    if (response.statusCode != 204) {
+      throw ApiException(message: 'No se pudo informar el estado', statusCode: response.statusCode);
+    }
+  }
+
   Future<DashboardResponse> getDashboard({
     required String token,
+    bool soloInicio = false,
     String? periodo,
     String? desde,
     String? hasta,
   }) async {
-    final query = <String, String>{};
+    final query = <String, String>{if (soloInicio) 'vista': 'inicio'};
     if (periodo != null && periodo.trim().isNotEmpty) {
       query['periodo'] = periodo.trim();
     }
@@ -3732,12 +3820,23 @@ class MobileApiClient {
     return withLeadingSlash;
   }
 
+  static const _sessionExpiredMessage =
+      'Tu sesión expiró. Volvé a iniciar sesión para continuar.';
+  static const _technicalAuthErrors = {
+    'authorization bearer requerido',
+    'sesion invalida o expirada.',
+  };
+
   String _resolveToken(String? token) {
     final provider = _tokenProvider;
+    final fallback = token?.trim() ?? '';
     if (provider != null) {
-      return provider.call()?.trim() ?? '';
+      final current = provider.call()?.trim() ?? '';
+      // Si el provider quedó vacío (p. ej. refresh fallido en segundo plano),
+      // usar el token que recibió la pantalla en lugar de enviar "Bearer ".
+      return current.isNotEmpty ? current : fallback;
     }
-    return token?.trim() ?? '';
+    return fallback;
   }
 
   Map<String, String> _headers({String? token}) {
@@ -4145,6 +4244,15 @@ class MobileApiClient {
     bool allowAuthRecovery = true,
   }) async {
     final initialToken = _resolveToken(token);
+    if (initialToken.isEmpty && allowAuthRecovery) {
+      // Sin token no tiene sentido enviar: el servidor respondería 401 con un
+      // mensaje técnico. Se avisa de la sesión vencida para volver a ingresar.
+      final unauthorizedHandler = _onUnauthorized;
+      if (unauthorizedHandler != null) {
+        await unauthorizedHandler();
+      }
+      throw ApiException(message: _sessionExpiredMessage, statusCode: 401);
+    }
     final initialRequest = await requestBuilder(initialToken);
     final initialStreamedResponse = await _safeSendMultipart(
       initialRequest,
@@ -4203,6 +4311,10 @@ class MobileApiClient {
       final value = json['error'];
       if (value is String && value.trim().isNotEmpty) {
         message = value.trim();
+      }
+      if (response.statusCode == 401 &&
+          _technicalAuthErrors.contains(message.toLowerCase())) {
+        message = _sessionExpiredMessage;
       }
       final distancia = _parseDouble(json['distancia_m']);
       final tolerancia = _parseDouble(json['tolerancia_m']);

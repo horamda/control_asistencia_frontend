@@ -1,5 +1,9 @@
 import '../widgets/app_menu_page.dart';
+import 'device_status_page.dart';
+import '../../core/utils/device_status.dart';
 import 'vacaciones_page.dart';
+import 'mis_tareas_page.dart';
+import '../../core/network/work_models.dart';
 import 'notifications_page.dart';
 import '../../core/reuniones/notifications_navigation.dart';
 import 'package:ficharqr/src/presentation/widgets/app_card.dart';
@@ -278,7 +282,8 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
   int? _alertsCount;
   bool _alertsLoading = false;
   bool _canCreateLegajoEventos = false;
-  bool _canValidateCarga = false;
+  final _cargaAccess = ValueNotifier<bool>(false);
+  bool get _canValidateCarga => _cargaAccess.value;
   bool _loadingCargaPermission = false;
   String? _cargaPermissionMessage;
 
@@ -390,7 +395,41 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
     );
   }
 
+  final _dailyStatus = DailyDeviceStatus();
+  Timer? _deviceDebounce;
+  bool _sendingDevice = false;
+
+  void _scheduleDeviceReport() {
+    _deviceDebounce?.cancel();
+    _deviceDebounce = Timer(const Duration(seconds: 2), _reportDevice);
+  }
+
+  Future<void> _reportDevice() async {
+    if (!mounted ||
+        _isOfflineToken ||
+        _sendingDevice ||
+        _pendingSyncTicker == null) {
+      return;
+    }
+    _sendingDevice = true;
+    final token = widget.token;
+    try {
+      await _dailyStatus.sendOnce(widget.empleado.id, (data) async {
+        if (!mounted || token != widget.token || _pendingSyncTicker == null) {
+          return false;
+        }
+        await widget.apiClient.reportDeviceStatus(token, data);
+        return true;
+      });
+    } catch (_) {
+      // El siguiente ciclo vuelve a leer el estado sin bloquear las fichadas.
+    } finally {
+      _sendingDevice = false;
+    }
+  }
+
   void _startTimers() {
+    _scheduleDeviceReport();
     _pendingSyncTicker?.cancel();
     _clockReadinessTicker?.cancel();
     _pendingSyncTicker = Timer.periodic(const Duration(minutes: 2), (_) {
@@ -409,6 +448,7 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
   }
 
   void _stopTimers() {
+    _deviceDebounce?.cancel();
     _pendingSyncTicker?.cancel();
     _clockReadinessTicker?.cancel();
     _pendingSyncTicker = null;
@@ -417,6 +457,7 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
 
   @override
   void dispose() {
+    _cargaAccess.dispose();
     ReunionNavigation.pending.removeListener(_notificationRoute);
     ReunionNavigation.refresh.removeListener(_notificationRefresh);
     _pushMessages?.cancel();
@@ -436,6 +477,7 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
   void _onConnectivityChanged(List<ConnectivityResult> results) {
     final hasConnection = results.any((r) => r != ConnectivityResult.none);
     if (!hasConnection || !mounted) return;
+    _scheduleDeviceReport();
 
     // Si la sesion es offline, el token no sirve para la API.
     // Avisamos al usuario que reconecte sesion y no intentamos sincronizar.
@@ -587,6 +629,15 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
   ) async {
     final route = destination['ruta']?.toString() ?? '';
     switch (route.split('/').where((s) => s.isNotEmpty).firstOrNull) {
+      case 'tareas':
+      case 'vacios':
+        final reference = WorkReference.fromRoute(route);
+        if (reference != null || route == '/tareas' || route == '/vacios') {
+          await _openMisTareas(
+            initial: reference,
+            initialModule: route == '/vacios' ? 'vacios' : 'tareas',
+          );
+        }
       case 'adelantos':
         await _openAdelantos();
       case 'pedidos-mercaderia':
@@ -794,7 +845,7 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
       );
       if (mounted) {
         setState(() {
-          _canValidateCarga =
+          _cargaAccess.value =
               config['habilitado'] == true || config['tiene_historial'] == true;
           _cargaPermissionMessage = _canValidateCarga
               ? null
@@ -822,6 +873,25 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
       token: widget.token,
     );
     if (mounted) await _loadCargaPermission();
+  }
+
+  Future<void> _openMisTareas({
+    WorkReference? initial,
+    String initialModule = 'tareas',
+  }) async {
+    if (_submitting) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MisTareasPage(
+          api: widget.apiClient,
+          token: widget.token,
+          initial: initial,
+          initialModule: initialModule,
+          cargaAccess: _cargaAccess,
+          onOpenCargas: _openCargas,
+        ),
+      ),
+    );
   }
 
   Future<void> _openSkap() async {
@@ -974,6 +1044,7 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
     try {
       final dashboard = await widget.apiClient.getDashboard(
         token: widget.token,
+        soloInicio: true,
       );
       if (!mounted) return;
       setState(() => _dashboard = dashboard);
@@ -1746,6 +1817,10 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
         return () {
           unawaited(_openCargas());
         };
+      case AttendanceHomeActionIntent.openMisTareas:
+        return () {
+          unawaited(_openMisTareas());
+        };
       case AttendanceHomeActionIntent.openSeguridad:
         return () {
           if (!_submitting) {
@@ -2091,13 +2166,51 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
     return const Color(0xFFE6F4EA);
   }
 
+  Future<void> _openBehaviorReport() async {
+    if (_submitting) return;
+    final type = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('¿Qué comportamiento querés reportar?'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'seguro'),
+            child: const ListTile(
+              leading: Icon(Icons.verified_user_rounded),
+              title: Text('Comportamiento seguro'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'inseguro'),
+            child: const ListTile(
+              leading: Icon(Icons.warning_amber_rounded),
+              title: Text('Comportamiento inseguro'),
+            ),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar', textAlign: TextAlign.center),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || type == null) return;
+    await _homeCoordinator.openSeguridad(
+      context,
+      apiClient: widget.apiClient,
+      token: widget.token,
+      initialReportType: type,
+    );
+    if (mounted) await _branchSafetyKey.currentState?.refresh();
+  }
+
   void _onTabSelected(int index) {
     if (index == _selectedTab && index == 0) return;
     switch (index) {
       case 0:
         setState(() => _selectedTab = 0);
       case 1:
-        unawaited(_navigateAndReset(_openMarksHistory, index));
+        unawaited(_navigateAndReset(_openBehaviorReport, index));
       case 2:
         unawaited(_navigateAndReset(_openStats, index));
       case 3:
@@ -2161,7 +2274,6 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
       locatingGps: _locatingGps,
       isBusy: _isBusy,
       canCreateLegajoEventos: _canCreateLegajoEventos,
-      canValidateCarga: _canValidateCarga,
     );
     final cs = Theme.of(context).colorScheme;
     final alertsCount = _alertsCount ?? 0;
@@ -2229,6 +2341,11 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
                               sections: {
                                 'Mi actividad': [
                                   AppMenuEntry(
+                                    _HomeMenuAction.misTareas,
+                                    Icons.task_alt,
+                                    'Mis tareas',
+                                  ),
+                                  AppMenuEntry(
                                     _HomeMenuAction.reuniones,
                                     Icons.groups_outlined,
                                     'Mis reuniones',
@@ -2272,6 +2389,11 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
                                   ),
                                 ],
                                 'Ayuda': [
+                                  AppMenuEntry(
+                                    _HomeMenuAction.deviceStatus,
+                                    Icons.phone_android_rounded,
+                                    'Mi dispositivo',
+                                  ),
                                   AppMenuEntry(
                                     _HomeMenuAction.rateApp,
                                     Icons.star_outline_rounded,
@@ -2351,6 +2473,14 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
                         }
                       case _HomeMenuAction.lockSession:
                         await widget.onLockSession();
+                      case _HomeMenuAction.misTareas:
+                        await _openMisTareas();
+                      case _HomeMenuAction.deviceStatus:
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const DeviceStatusPage(),
+                          ),
+                        );
                       case _HomeMenuAction.about:
                         await _homeCoordinator.openAbout(context);
                       case _HomeMenuAction.logout:
@@ -2405,9 +2535,9 @@ class _AttendanceHomePageState extends State<AttendanceHomePage>
               onTap: () => _onTabSelected(0),
             ),
             _NavBarItem(
-              icon: const Icon(Icons.punch_clock_rounded),
-              selectedIcon: const Icon(Icons.punch_clock_rounded),
-              label: 'Historial',
+              icon: const Icon(Icons.health_and_safety_outlined),
+              selectedIcon: const Icon(Icons.health_and_safety_rounded),
+              label: 'Reportar',
               selected: _selectedTab == 1,
               onTap: () => _onTabSelected(1),
             ),
@@ -2789,6 +2919,8 @@ enum _HomeMenuAction {
   diagnostics,
   lockSession,
   about,
+  deviceStatus,
+  misTareas,
   logout,
 }
 

@@ -15,7 +15,13 @@ class _AboutPageState extends State<AboutPage> {
   void initState() {
     super.initState();
     PackageInfo.fromPlatform().then((info) {
-      if (mounted) setState(() => _version = info.version);
+      if (mounted) {
+        setState(
+          () => _version = info.buildNumber.isEmpty
+              ? info.version
+              : '${info.version} · Build ${info.buildNumber}',
+        );
+      }
     });
   }
 
@@ -75,13 +81,13 @@ class _AboutPageState extends State<AboutPage> {
                 const _InfoTile(
                   icon: Icons.business_rounded,
                   label: 'Desarrollado por',
-                  value: 'Área de Operaciones\ndel Palacio S.A.',
+                  value: 'Equipo de Operaciones Casa Central',
                 ),
                 const SizedBox(height: 16),
                 const _InfoTile(
                   icon: Icons.person_outline_rounded,
                   label: 'Gerente de operaciones',
-                  value: 'Yeuchuk Horacio\ndel Palacio S.A.',
+                  value: 'Yeuchuk Horacio',
                 ),
                 const SizedBox(height: 16),
                 const _InfoTile(
@@ -95,7 +101,7 @@ class _AboutPageState extends State<AboutPage> {
 
                 Center(
                   child: Text(
-                    '© ${DateTime.now().year} del Palacio S.A.\nTodos los derechos reservados.',
+                    '© ${DateTime.now().year} FichaYa\nTodos los derechos reservados.',
                     textAlign: TextAlign.center,
                     style: textTheme.bodySmall?.copyWith(
                       color: cs.onSurfaceVariant,

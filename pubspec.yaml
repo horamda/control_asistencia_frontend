@@ -62,6 +62,7 @@ dependencies:
   timezone: 0.10.1
   firebase_core: 4.4.0
   firebase_messaging: 16.1.0
+  battery_plus: 6.2.1
 
 dev_dependencies:
   firebase_core_platform_interface: ^6.0.3

@@ -11,7 +11,9 @@ Future<({String? platform, String? deviceModel, String? appVersion})>
 buildLoginTelemetry({Duration timeout = const Duration(seconds: 2)}) async {
   try {
     final pkg = await PackageInfo.fromPlatform().timeout(timeout);
-    final appVersion = pkg.version;
+    final appVersion = pkg.buildNumber.isEmpty
+        ? pkg.version
+        : '${pkg.version}+${pkg.buildNumber}';
 
     if (kIsWeb) {
       return (platform: 'web', deviceModel: null, appVersion: appVersion);

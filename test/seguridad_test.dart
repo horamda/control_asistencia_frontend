@@ -9,6 +9,34 @@ import 'package:http/testing.dart';
 import 'package:image_picker/image_picker.dart';
 
 void main() {
+  for (final type in ['seguro', 'inseguro']) {
+    testWidgets('direct report opens form with $type selected', (tester) async {
+      final api = _Api();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SeguridadPage(
+            apiClient: api,
+            token: 'token',
+            initialReportType: type,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo reporte'), findsOneWidget);
+      final formContext = tester.element(find.byType(Form));
+      expect(DefaultTabController.of(formContext).index, 1);
+      expect(
+        tester
+            .widget<DropdownButtonFormField<String>>(
+              find.byType(DropdownButtonFormField<String>).first,
+            )
+            .initialValue,
+        type,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
   test(
     'authenticated multipart preserves UUID and people through refresh',
     () async {

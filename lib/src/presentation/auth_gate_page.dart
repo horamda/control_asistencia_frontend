@@ -245,10 +245,9 @@ class _AuthGatePageState extends State<AuthGatePage> {
   }
 
   Future<void> _logoutDevice() async {
-    await PushService.instance.disconnect();
-    _pushHadSession = false;
-    // Reset so biometric auto-trigger fires again on the login screen.
-    _autoTriggeredReauth = false;
+    // El cierre manual vuelve al login sin disparar la huella automáticamente.
+    // _onSessionChanged desconecta las notificaciones en segundo plano.
+    _autoTriggeredReauth = true;
     await Future.wait([
       _sessionManager.logout(clearStored: true),
       _offlineCredentialsCache.clear(),

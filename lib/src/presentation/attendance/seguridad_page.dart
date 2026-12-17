@@ -14,16 +14,19 @@ class SeguridadPage extends StatelessWidget {
     required this.apiClient,
     required this.token,
     this.imagePicker,
+    this.initialReportType,
   });
   final MobileApiClient apiClient;
   final String token;
   final ImagePicker? imagePicker;
+  final String? initialReportType;
   @override
   Widget build(BuildContext context) => _SeguridadSession(
     key: ValueKey(token),
     apiClient: apiClient,
     token: token,
     imagePicker: imagePicker,
+    initialReportType: initialReportType,
   );
 }
 
@@ -33,10 +36,12 @@ class _SeguridadSession extends StatefulWidget {
     required this.apiClient,
     required this.token,
     this.imagePicker,
+    this.initialReportType,
   });
   final MobileApiClient apiClient;
   final String token;
   final ImagePicker? imagePicker;
+  final String? initialReportType;
   @override
   State<_SeguridadSession> createState() => _SeguridadPageState();
 }
@@ -89,6 +94,7 @@ class _SeguridadPageState extends State<_SeguridadSession> {
   @override
   void initState() {
     super.initState();
+    _type = widget.initialReportType ?? 'seguro';
     _dashboard = SeguridadDashboardController(
       api: widget.apiClient,
       token: widget.token,
@@ -846,7 +852,9 @@ class _SeguridadPageState extends State<_SeguridadSession> {
     }
     return DefaultTabController(
       length: 5,
-      initialIndex: _hasDashboard ? 0 : 1,
+      initialIndex: widget.initialReportType != null
+          ? 1
+          : (_hasDashboard ? 0 : 1),
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Seguridad e Higiene', textAlign: TextAlign.center),
