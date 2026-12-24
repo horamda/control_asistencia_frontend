@@ -266,6 +266,66 @@ class _AssignmentCard extends StatelessWidget {
   }
 }
 
+class _Productivity extends StatelessWidget {
+  const _Productivity(this.kpi);
+  final Map kpi;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final (label, color) = switch (kpi['estado']) {
+      'verde' => (
+        'Objetivo alcanzado',
+        dark ? Colors.greenAccent : Colors.green.shade800,
+      ),
+      'amarillo' => (
+        'Cerca del objetivo',
+        dark ? Colors.yellow : Colors.amber.shade900,
+      ),
+      'rojo' => ('Por debajo del objetivo', theme.colorScheme.error),
+      'sin_objetivo' => ('Sin objetivo', theme.colorScheme.onSurfaceVariant),
+      _ => ('Sin datos', theme.colorScheme.onSurfaceVariant),
+    };
+    final angle = kpi['angulo'];
+    final maximum = kpi['escala_max'];
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Productividad', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: TextStyle(color: color, fontWeight: FontWeight.bold),
+            ),
+            if (kpi['valor'] is num) Text("${kpi['valor']} pallets/h"),
+            if (kpi['objetivo'] is num)
+              Text("Objetivo: ${kpi['objetivo']} pallets/h"),
+            if (kpi['porcentaje'] is num)
+              Text("Cumplimiento: ${kpi['porcentaje']} %"),
+            if (angle is num && maximum is num && maximum > 0) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: (angle / 180).clamp(0.0, 1.0),
+                color: color,
+                semanticsLabel: 'Posición en la escala de productividad',
+              ),
+              Text(
+                'Escala de 0 a $maximum pallets/h',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _WorkTimes extends StatelessWidget {
   const _WorkTimes(this.times);
   final Map<String, int?> times;
@@ -471,7 +531,12 @@ class _MisTareasPageState extends State<MisTareasPage>
     WidgetsBinding.instance.addObserver(this);
     NotificationsNavigation.refresh.addListener(_refresh);
     _minute = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted && _foreground && !_loading) _refresh();
+      if (!mounted || !_foreground || _loading || _history) return;
+      if (_loadedDay != null && _loadedDay != _date(_serverNow)) {
+        _refresh();
+      } else {
+        setState(() {});
+      }
     });
     _module = widget.initial?.module ?? widget.initialModule;
     _load();
@@ -496,6 +561,8 @@ class _MisTareasPageState extends State<MisTareasPage>
     if (_foreground) _refresh();
   }
 
+  String? _loadedDay;
+  DateTime get _serverNow => DateTime.now().toUtc().add(_offset);
   void _refresh() => unawaited(_load());
   Future<void> _load({bool more = false}) async {
     if (more && _loading) return;
@@ -529,9 +596,12 @@ class _MisTareasPageState extends State<MisTareasPage>
               .subtract(const Duration(hours: 3))
               .difference(DateTime.now().toUtc());
         }
-        _items = more
-            ? [..._items, ...workMaps(data['items'])]
-            : workMaps(data['items']);
+        _loadedDay = _date(_serverNow);
+        final items = <(String, int), Map<String, dynamic>>{};
+        for (final item in [if (more) ..._items, ...workMaps(data['items'])]) {
+          items[(item['modulo'] as String, item['id'] as int)] = item;
+        }
+        _items = items.values.toList();
         _active = data['activa'] is Map
             ? Map<String, dynamic>.from(data['activa'])
             : null;
@@ -583,7 +653,7 @@ class _MisTareasPageState extends State<MisTareasPage>
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now().toUtc().add(_offset);
+    final now = _serverNow;
     final rows = _items
         .where(
           (item) =>
@@ -740,7 +810,7 @@ class _MisTareasPageState extends State<MisTareasPage>
                       ),
                     ),
                   ),
-                if (_items.length < _total)
+                if (_page * 30 < _total)
                   TextButton(
                     onPressed: _loading ? null : () => _load(more: true),
                     child: const Text('Cargar más'),
@@ -1188,6 +1258,7 @@ class _WorkDetailPageState extends State<WorkDetailPage>
                                 'Realizado: ${d['cajones_reales'] ~/ 50} pallets y ${d['cajones_reales'] % 50} cajones adicionales',
                               ),
                             if (_vacios &&
+                                d['kpi_productividad'] is! Map &&
                                 d['metricas']?['pallets_hora'] != null)
                               Text(
                                 'Productividad: ${d['metricas']['pallets_hora']} pallets/h',
@@ -1269,6 +1340,8 @@ class _WorkDetailPageState extends State<WorkDetailPage>
                   Text('Cierre: ${d['observacion_cierre']}'),
                 const SizedBox(height: 16),
                 _WorkTimes(times),
+                if (_vacios && d['kpi_productividad'] is Map)
+                  _Productivity(d['kpi_productividad']),
                 const SizedBox(height: 12),
                 if (ready && !_canStart)
                   Text(

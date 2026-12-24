@@ -362,7 +362,9 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('respeta el tipo asignado al iniciar y finalizar', (tester) async {
+  testWidgets('respeta el tipo asignado al iniciar y finalizar', (
+    tester,
+  ) async {
     final f = Fixture();
     f.row.addAll({'modo_registro': 'por_tipo', 'tipo': 'competencia'});
     await mount(tester, f, module: 'vacios');
@@ -375,10 +377,32 @@ void main() {
     await tester.tap(find.text('Finalizar'));
     await tester.pumpAndSettle();
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
-    await tester.enterText(find.byType(TextFormField).first, '${f.row['pallets_asignados']}');
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      '${f.row['pallets_asignados']}',
+    );
     await confirm(tester);
     expect(f.posts.length, 2);
     expect(f.posts.last.containsKey('tipo_envases'), isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('vacíos muestra el objetivo y el estado del servidor', (
+    tester,
+  ) async {
+    final f = Fixture(state: 'finalizada');
+    f.row['kpi_productividad'] = {
+      'estado': 'amarillo',
+      'valor': 5.8,
+      'objetivo': 6,
+      'porcentaje': 96.7,
+      'angulo': 116,
+      'escala_max': 9,
+    };
+    await mount(tester, f, module: 'vacios');
+    expect(find.text('Cerca del objetivo'), findsOneWidget);
+    expect(find.text('Objetivo: 6 pallets/h'), findsOneWidget);
+    expect(find.text('Cumplimiento: 96.7 %'), findsOneWidget);
     await finish(tester);
   });
 
@@ -628,7 +652,9 @@ void main() {
             api: f.api,
             token: 'token',
             cargaAccess: access,
-            onOpenCargas: () async { opened = true; },
+            onOpenCargas: () async {
+              opened = true;
+            },
           ),
         ),
       );
@@ -645,6 +671,9 @@ void main() {
       );
       expect(find.text('08:30 h'), findsOneWidget);
       expect(find.text('Vencida'), findsWidgets);
+      final requests = f.gets['/api/v1/mobile/tareas/bandeja'];
+      await tester.pump(const Duration(minutes: 1));
+      expect(f.gets['/api/v1/mobile/tareas/bandeja'], requests);
       expect(find.text('Control terminado'), findsNothing);
       await tester.tap(find.text('Historial'));
       await tester.pumpAndSettle();
