@@ -376,7 +376,7 @@ void main() {
     expect(f.posts.single.containsKey('tipo_envases'), isFalse);
     await tester.tap(find.text('Finalizar'));
     await tester.pumpAndSettle();
-    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
     await tester.enterText(
       find.byType(TextFormField).first,
       '${f.row['pallets_asignados']}',
@@ -384,6 +384,30 @@ void main() {
     await confirm(tester);
     expect(f.posts.length, 2);
     expect(f.posts.last.containsKey('tipo_envases'), isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('cajones conserva unidad asignada y convierte al finalizar', (
+    tester,
+  ) async {
+    final f = Fixture(state: 'en_curso');
+    f.row.addAll({
+      'modo_registro': 'por_tipo',
+      'tipo': 'propios',
+      'pallets_asignados': 1.5,
+      'cantidad_asignada': 75,
+      'unidad_asignacion': 'cajones',
+    });
+    await mount(tester, f, module: 'vacios');
+    expect(find.text('Objetivo: 75 cajones'), findsOneWidget);
+    await tester.tap(find.text('Finalizar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cajones totales'), findsOneWidget);
+    expect(find.text('Cajones adicionales (0 a 49)'), findsNothing);
+    await tester.enterText(find.byType(TextFormField).first, '75');
+    await confirm(tester);
+    expect(f.posts.single['pallets_completos'], 1);
+    expect(f.posts.single['cajones_adicionales'], 25);
     await finish(tester);
   });
 
@@ -477,7 +501,7 @@ void main() {
     await mount(tester, f, module: 'vacios');
     await tester.tap(find.text('Finalizar'));
     await tester.pumpAndSettle();
-    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).at(0), '3');
     await tester.pumpAndSettle();
     expect(find.text('mixtos: 3 pallets + 0 cajones'), findsOneWidget);
@@ -507,7 +531,7 @@ void main() {
       await mount(tester, f, module: 'vacios');
       await tester.tap(find.text('Cambiar tipo / nuevo lote'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('propios').last);
       await tester.pumpAndSettle();

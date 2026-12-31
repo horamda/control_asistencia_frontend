@@ -1291,7 +1291,9 @@ class _WorkDetailPageState extends State<WorkDetailPage>
                               'Intento: ${d['intento'] ?? 1}${workFlag(d['foto_requerida']) ? ' · Foto requerida para completar' : ''}',
                             ),
                           ] else ...[
-                            Text('Objetivo: ${d['pallets_asignados']} pallets'),
+                            Text(
+                              'Objetivo: ${d['cantidad_asignada'] ?? d['pallets_asignados']} ${d['unidad_asignacion'] ?? 'pallets'}',
+                            ),
                             if (d['modo_registro'] != 'tramos')
                               Text(
                                 'Tipo: ${d['tipo'] ?? 'Tipo pendiente de informar'}',
@@ -1556,6 +1558,11 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
   final List<Uint8List> _photos = [];
   String? _type;
   String _result = 'completa', _report = 'observacion', _unit = 'envases';
+  String _productionUnit = 'pallets';
+  int get _productionBoxes =>
+      (int.tryParse(_quantity.text) ?? 0) *
+          (_productionUnit == 'cajones' ? 1 : 50) +
+      (_productionUnit == 'cajones' ? 0 : int.tryParse(_extra.text) ?? 0);
   int? _reason;
   int? _segment;
   bool _sendingAction = false;
@@ -1579,8 +1586,7 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
         totals[type] =
             totals[type]! +
             (s['id'] == _currentDetail['tramo_activo_id']
-                ? (int.tryParse(_quantity.text) ?? 0) * 50 +
-                      (int.tryParse(_extra.text) ?? 0)
+                ? _productionBoxes
                 : (s['cajones_reales'] as num?)?.toInt() ?? 0);
       }
     }
@@ -1622,6 +1628,9 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
   @override
   void initState() {
     super.initState();
+    if (widget.detail['unidad_asignacion'] == 'cajones') {
+      _productionUnit = 'cajones';
+    }
     if (_closing && widget.vacios) _type = widget.detail['tipo'] as String?;
     if (_reporting && _usesSegments) {
       _segment = (_currentDetail['tramo_activo_id'] as num?)?.toInt();
@@ -1777,9 +1786,9 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
     }
     if (_segmentProduction) {
       final active = _activeSegment;
-      final extra = int.tryParse(_extra.text) ?? 0;
+      final extra = _productionBoxes % 50;
       data.addAll({
-        'pallets_completos': quantity,
+        'pallets_completos': _productionBoxes ~/ 50,
         'cajones_adicionales': extra,
         'observacion_tramo': _segmentObservation.text.trim(),
       });
@@ -1798,7 +1807,8 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
         if (total > 2000000000) {
           error = 'El total supera la cantidad permitida.';
         }
-        if (total != (_currentDetail['pallets_asignados'] as num) * 50 &&
+        if (total !=
+                ((_currentDetail['pallets_asignados'] as num) * 50).round() &&
             observation.isEmpty) {
           error =
               'Explicá la diferencia entre el objetivo y la producción total.';
@@ -1808,14 +1818,14 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
     if (_closing) {
       data['observacion'] = observation;
       if (widget.vacios && !_usesSegments) {
-        final extra = int.tryParse(_extra.text) ?? 0;
+        final extra = _productionBoxes % 50;
         data.addAll({
-          'pallets_completos': quantity,
+          'pallets_completos': _productionBoxes ~/ 50,
           'cajones_adicionales': extra,
           if (!_assignedType) 'tipo_envases': _type,
         });
-        if ((quantity! * 50 + extra) !=
-                (widget.detail['pallets_asignados'] as num) * 50 &&
+        if (_productionBoxes !=
+                ((widget.detail['pallets_asignados'] as num) * 50).round() &&
             observation.isEmpty) {
           error =
               'Explicá la diferencia entre el objetivo y la producción real.';
@@ -2122,6 +2132,33 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
                       ],
                       onChanged: (v) => setState(() => _report = v!),
                     ),
+                  if ((_closing || _changing) && widget.vacios)
+                    DropdownButtonFormField<String>(
+                      initialValue: _productionUnit,
+                      decoration: const InputDecoration(
+                        labelText: 'Cargar producción en',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'pallets',
+                          child: Text('Pallets'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'cajones',
+                          child: Text('Cajones'),
+                        ),
+                      ],
+                      onChanged: (value) => setState(() {
+                        if (value == null || value == _productionUnit) return;
+                        final total = _productionBoxes;
+                        if (_quantity.text.isNotEmpty) {
+                          _quantity.text =
+                              '${value == 'cajones' ? total : total ~/ 50}';
+                        }
+                        _extra.text = '${value == 'cajones' ? 0 : total % 50}';
+                        _productionUnit = value;
+                      }),
+                    ),
                   if (_changing ||
                       (_closing &&
                           (widget.vacios ||
@@ -2131,11 +2168,21 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
                     _field(
                       _quantity,
                       widget.vacios && (_closing || _changing)
-                          ? 'Pallets completos'
+                          ? (_productionUnit == 'cajones'
+                                ? 'Cajones totales'
+                                : 'Pallets completos')
                           : 'Cantidad ${_closing ? widget.detail['unidad'] : ''}',
                       integer: true,
+                      limit:
+                          widget.vacios &&
+                              (_closing || _changing) &&
+                              _productionUnit == 'cajones'
+                          ? 50000000
+                          : 1000000,
                     ),
-                  if ((_closing || _changing) && widget.vacios)
+                  if ((_closing || _changing) &&
+                      widget.vacios &&
+                      _productionUnit == 'pallets')
                     _field(
                       _extra,
                       'Cajones adicionales (0 a 49)',
@@ -2180,7 +2227,7 @@ class _WorkActionDialogState extends State<_WorkActionDialog> {
                         '${entry.key}: ${entry.value ~/ 50} pallets + ${entry.value % 50} cajones',
                       ),
                     Text(
-                      'Total: ${_breakdown.values.fold<int>(0, (a, b) => a + b)} cajones · Objetivo: ${_currentDetail['pallets_asignados']} pallets',
+                      'Total: ${_breakdown.values.fold<int>(0, (a, b) => a + b)} cajones · Objetivo: ${_currentDetail['cantidad_asignada'] ?? _currentDetail['pallets_asignados']} ${_currentDetail['unidad_asignacion'] ?? 'pallets'}',
                     ),
                   ],
                   if (![
